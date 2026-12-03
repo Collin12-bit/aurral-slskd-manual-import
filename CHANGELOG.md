@@ -1,0 +1,11 @@
+# Changelog
+
+## 0.1.0-beta.1
+
+First beta.
+
+- Save Soulseek folders as `username: folder path`. The plugin uses Aurral's slskd connection, so there's nothing else to set up.
+- Manual Search on a missing track lists the matching files from your saved folders, best match first.
+- When Aurral looks for a whole album, the plugin offers a saved folder that matches every track by title, names the same artist, isn't a tribute or cover, and fits Aurral's length check. Aurral then downloads only the tracks it's missing.
+- Offers better copies for quality upgrades, such as FLAC for a 320 kbps MP3.
+- Downloads go through your slskd and are moved into Aurral's folder; finished transfers are cleared from slskd.
