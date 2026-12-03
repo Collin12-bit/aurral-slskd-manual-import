@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.0-beta.2
+
+- Finds a saved folder even when the copied path differs from the real name in repeated spaces, slash direction or capitals. Web pages show a run of spaces as one, so copied paths often lose them, and the peer then never answers. The plugin browses the user's share and uses the folder's exact name.
+- Offers only the formats Aurral imports. MP4 audio files are offered as M4A and renamed when they're handed over.
+- A saved folder that names the track's artist lists all its files in Manual Search when none of their titles match, so folders with sparse names like "01. Agitato" can still be picked.
+- Guesses a folder's artist from its parent folder unless that's a container like "Music" or "FLAC".
+- Clearer errors for offline peers and folders that aren't shared.
+
 ## 0.1.0-beta.1
 
 First beta.

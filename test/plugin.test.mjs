@@ -42,13 +42,23 @@ async function fixture(t, { files = listing, path = folderPath, online = true, m
     assert.equal(options.headers["X-API-Key"], "slskd-key");
     if (pathname === "/api/v0/application") return Response.json({ server: { isLoggedIn: true, isConnected: true } });
     if (pathname === "/api/v0/options") return Response.json({ directories: { downloads: mapped ? "/remote/downloads" : downloads } });
+    const shared = () => files.map(([filename, length]) => ({
+      filename, size: 1000 + filename.length, extension: "", ...(length && { length }),
+    }));
     if (pathname === `/api/v0/users/${user}/directory` && method === "POST") {
       browses++;
       if (!online) return new Response("User peer appears to be offline", { status: 404 });
-      assert.deepEqual(JSON.parse(options.body), { directory: path });
-      return Response.json([{ name: path, fileCount: files.length, files: files.map(([filename, length]) => ({
-        filename, size: 1000 + filename.length, extension: "", ...(length && { length }),
-      })) }]);
+      // Like a real peer, it answers only for a folder it has, by exact name.
+      if (JSON.parse(options.body).directory !== path) {
+        return new Response('"The wait timed out after 5000 milliseconds"', { status: 500 });
+      }
+      return Response.json([{ name: path, fileCount: files.length, files: shared() }]);
+    }
+    if (pathname === `/api/v0/users/${user}/browse`) {
+      browses++;
+      if (!online) return new Response("User peer appears to be offline", { status: 404 });
+      return Response.json({ directories: [{ name: "@@share\\Other", files: [] }, { name: path, files: shared() }],
+        lockedDirectories: [] });
     }
     if (pathname === `/api/v0/transfers/downloads/${user}` && method === "POST") {
       const enqueued = JSON.parse(options.body).map(({ filename, size }) => {
@@ -227,7 +237,42 @@ test("Test reports the connection, bad entries, offline peers and ready folders"
 
 test("an offline peer is reported and retried later, not on every search", async (t) => {
   const { dataFolder, browses } = await fixture(t, { online: false });
-  await assert.rejects(plugin.test({ settings, dataFolder, api }), /peer is offline or isn't sharing that folder/);
+  await assert.rejects(plugin.test({ settings, dataFolder, api }), /peer is offline/);
   assert.deepEqual(await source.search({ settings, dataFolder, api, track: { title: "Song" }, upgrade: null }), []);
-  assert.equal(browses(), 1);
+  assert.equal(browses(), 2);
+});
+
+test("a copied path with collapsed spaces or forward slashes still finds the folder by its real name", async (t) => {
+  // A real case: the folder name had double spaces, and the copy had one.
+  const real = "@@share\\Klassik\\Martha Argerich [lossy AAC]\\Chopin 24 Prelude Op. 28  in C - Konzert fÅr Klavier  - Argerich";
+  const { folder, dataFolder, transfers, finish } = await fixture(t, { path: real,
+    files: [["01. Chopin 24 Preludes - Agitato.mp4", 40], ["cover.aiff", 10]] });
+  const copied = { folders: `${user}: @@share/Klassik\\Martha Argerich [lossy AAC]\\Chopin 24 Prelude Op. 28 in C - Konzert fÅr Klavier - Argerich` };
+  assert.equal((await plugin.test({ settings: copied, dataFolder, api })).message,
+    "1 ready: Martha Argerich – Chopin 24 Prelude Op. 28 in C - Konzert fÅr Klavier - Argerich (1 audio files)");
+  const [result] = await source.search({ settings: copied, dataFolder, api, track: { title: "Chopin 24 Preludes - Agitato" }, upgrade: null });
+  assert.equal(result.format, "m4a");
+  assert.ok(result.data.file.startsWith(real));
+  const directory = join(folder, "aurral");
+  const { pending } = await source.download({ settings: copied, dataFolder, api, result, directory });
+  await source.status({ dataFolder, api, id: pending, directory });
+  assert.equal([...transfers.values()][0].filename, `${real}\\01. Chopin 24 Preludes - Agitato.mp4`);
+  await finish();
+  assert.deepEqual(await source.status({ dataFolder, api, id: pending, directory }),
+    { done: true, path: "01. Chopin 24 Preludes - Agitato.m4a" });
+});
+
+test("a saved folder for the track's artist lists all its files when no title matches", async (t) => {
+  const { dataFolder } = await fixture(t);
+  const find = (track) => source.search({ settings, dataFolder, api, track, upgrade: null })
+    .then((results) => results.map(({ title }) => title));
+  assert.deepEqual(await find({ title: "Etude in E", artist: "Band", trackNumber: 2 }), ["Other Song", "Song", "Closing Theme"]);
+  assert.deepEqual(await find({ title: "Etude in E", artist: "Somebody Else" }), []);
+  assert.deepEqual(await find({ title: "Other Song", artist: "Band" }), ["Other Song"]);
+});
+
+test("a folder that isn't in the share says so", async (t) => {
+  const { dataFolder } = await fixture(t);
+  await assert.rejects(plugin.test({ settings: { folders: `${user}: @@share\\Not here` }, dataFolder, api }),
+    /peer doesn't share that folder\. Copy its path from slskd again\./);
 });

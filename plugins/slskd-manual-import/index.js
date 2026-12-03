@@ -10,7 +10,11 @@ const listingAge = 24 * hour;
 const failureAge = 15 * minute;
 const downloadAge = 2 * 24 * hour;
 const requestTimeout = 30_000;
-const audioExtensions = new Set(["flac", "mp3", "m4a", "aac", "ogg", "oga", "opus", "wav", "aif", "aiff", "alac", "ape", "wv", "dsf", "dff"]);
+// The formats Aurral imports from a download. MP4 audio is the same
+// container as M4A, so .mp4 files are offered as M4A and renamed when they're
+// handed over; Aurral would otherwise skip them.
+const audioExtensions = new Set(["flac", "mp3", "m4a", "aac", "ogg", "opus", "wav", "alac", "ape", "wma", "mp4"]);
+const browseTimeout = 55_000;
 
 // --- Saved folders --------------------------------------------------------
 // The setting holds Soulseek folders as "username: folder path", separated
@@ -55,13 +59,13 @@ export async function connect(api) {
   const { url, apiKey, enabled } = settings?.integrations?.slskd ?? {};
   if (enabled === false || !url || !apiKey) throw new Error("Connect slskd in Aurral's download settings first.");
   const base = String(url).replace(/\/+$/, "");
-  const slskd = async (path, { method = "GET", body, allowNotFound = false } = {}) => {
+  const slskd = async (path, { method = "GET", body, allowNotFound = false, timeout = requestTimeout } = {}) => {
     let reply;
     try {
       reply = await fetch(`${base}/api/v0${path}`, {
         method, headers: { "X-API-Key": apiKey, ...(body !== undefined && { "Content-Type": "application/json" }) },
         body: body === undefined ? undefined : JSON.stringify(body), redirect: "error",
-        signal: AbortSignal.timeout(requestTimeout),
+        signal: AbortSignal.timeout(timeout),
       });
     } catch (error) {
       throw new Error(error.name === "TimeoutError" ? "slskd didn't answer in time." : "Could not reach slskd.");
@@ -85,28 +89,59 @@ const fileName = (remote) => String(remote ?? "").split(/[\\/]/).filter(Boolean)
 const parentName = (remote) => String(remote ?? "").split(/[\\/]/).filter(Boolean).at(-2) ?? "";
 const extensionOf = (name) => (/\.([A-Za-z0-9]{1,5})$/.exec(name)?.[1] ?? "").toLowerCase();
 const isAudio = (name) => audioExtensions.has(extensionOf(name));
+// The name a file is handed to Aurral under: .mp4 audio as .m4a.
+const handoverName = (name) => name.replace(/\.mp4$/i, ".m4a");
 
-// One folder of one user's share. Soulseek clients answer with the folder's
-// files, named either in full or relative to the folder.
-async function fetchFolder(slskd, folder) {
-  const reply = await slskd(`/users/${encodeURIComponent(folder.user)}/directory`, {
-    method: "POST", body: { directory: folder.path }, allowNotFound: true,
-  });
-  if (reply === null) throw new Error(`${folder.user} is offline or isn't sharing that folder.`);
-  const directories = Array.isArray(reply) ? reply : reply?.directories ?? [reply];
-  const same = (name) => String(name ?? "").replace(/[\\/]+$/, "").toLowerCase() === folder.path.toLowerCase();
-  const directory = directories.find((entry) => same(entry?.name ?? entry?.directory)) ?? directories[0];
+// Paths are compared without regard to case, slash direction or repeated
+// spaces. Web pages, slskd's included, show a run of spaces as one, so a
+// copied path often differs from the real folder name only there.
+export const folderKey = (path) => String(path ?? "").normalize("NFC").replace(/\//g, "\\")
+  .replace(/\s+/g, " ").replace(/\s*\\\s*/g, "\\").replace(/\\+$/, "").trim().toLowerCase();
+
+function folderFiles(directory, name) {
   const files = Array.isArray(directory?.files) ? directory.files : [];
+  return files.map((file) => {
+    const fileNameOnly = String(file.filename ?? "");
+    const full = /[\\/]/.test(fileNameOnly) ? fileNameOnly : `${name}\\${fileNameOnly}`;
+    return { file: full, size: Number(file.size) || 0, bitRate: Number(file.bitRate) || null,
+      length: Number(file.length) || null, locked: file.isLocked === true };
+  });
+}
+
+// One folder of one user's share. The peer is asked for the folder by name.
+// A peer doesn't answer for a folder it doesn't have, and slskd gives up
+// after five seconds, so when that fails the plugin browses the whole share
+// and finds the folder by its key. Files are always named from the folder's
+// real name, so downloads ask for exactly what the peer shares.
+async function fetchFolder(slskd, folder) {
+  const user = encodeURIComponent(folder.user);
+  let direct = null;
+  try {
+    direct = await slskd(`/users/${user}/directory`, {
+      method: "POST", body: { directory: folder.path.replace(/\//g, "\\") }, allowNotFound: true,
+    });
+  } catch {
+    direct = null;
+  }
+  const directories = Array.isArray(direct) ? direct : direct ? [direct] : [];
+  const answered = directories.find((entry) => folderKey(entry?.name) === folderKey(folder.path)) ??
+    (directories.length === 1 && directories[0]?.files?.length ? directories[0] : null);
+  if (answered?.files?.length) {
+    const name = String(answered.name || folder.path);
+    return { path: name, files: folderFiles(answered, name) };
+  }
+  let share;
+  try {
+    share = await slskd(`/users/${user}/browse`, { allowNotFound: true, timeout: browseTimeout });
+  } catch (error) {
+    throw new Error(`${folder.user} didn't answer: ${error.message}`);
+  }
+  if (share === null) throw new Error(`${folder.user} is offline.`);
+  const match = (share.directories ?? []).find((entry) => folderKey(entry?.name) === folderKey(folder.path));
+  if (!match) throw new Error(`${folder.user} doesn't share that folder. Copy its path from slskd again.`);
+  const files = folderFiles(match, String(match.name));
   if (!files.length) throw new Error(`${folder.user} shares no files in that folder.`);
-  const separator = folder.path.includes("/") && !folder.path.includes("\\") ? "/" : "\\";
-  return {
-    files: files.map((file) => {
-      const name = String(file.filename ?? "");
-      const full = /[\\/]/.test(name) ? name : `${folder.path}${separator}${name}`;
-      return { file: full, size: Number(file.size) || 0, bitRate: Number(file.bitRate) || null,
-        length: Number(file.length) || null, locked: file.isLocked === true };
-    }),
-  };
+  return { path: String(match.name), files };
 }
 
 // --- Describing a folder --------------------------------------------------
@@ -116,8 +151,19 @@ const comparable = (value) => String(value ?? "").normalize("NFKC").toLowerCase(
 
 const folderNote = /\s*[([](?:\d{4}|[^()[\]]*(?:flac|mp3|aac|m4a|alac|ogg|opus|wav|kbps|bit|khz|web|cd|vinyl|lossless|remaster(?:ed)?|deluxe|edition|\d{4})[^()[\]]*)[)\]]/gi;
 
-// "Artist - Album (2001) [FLAC]" names both; otherwise the folder is the album
-// and its parent the artist, as most shares are laid out.
+// Folders that hold music rather than name an artist.
+const containerWords = new Set(["music", "musik", "musique", "musica", "mp3", "mp3s", "flac", "lossless", "lossy",
+  "audio", "albums", "album", "eps", "singles", "library", "share", "shared", "shares", "downloads", "download",
+  "complete", "completed", "incoming", "new", "misc", "various", "compilations", "collection", "slsk", "soulseek",
+  "data", "my", "klassik", "classical", "classic", "jazz", "rock", "pop", "metal", "electronic", "soundtracks"]);
+const isContainer = (name) => {
+  const words = comparable(name).split(" ").filter(Boolean);
+  return !words.length || words.every((word) => containerWords.has(word) || /^\d+$/.test(word) || /^@@/.test(word));
+};
+
+// Most shares are laid out Artist\Album, so the parent folder is the artist,
+// unless it's a container like "Music" or "FLAC"; then "Artist - Album
+// (2001) [FLAC]" names both. A disc folder ("CD2") sits inside the album.
 export function describeFolder(folder, listing) {
   const parts = folder.path.split(/[\\/]/).filter(Boolean);
   const last = (parts.at(-1) ?? "").replace(folderNote, "").trim();
@@ -126,8 +172,11 @@ export function describeFolder(folder, listing) {
   const folderDisc = discFolder ? Number(/\d+/.exec(last)[0]) : null;
   const albumPart = discFolder ? (parts.at(-2) ?? "").replace(folderNote, "").trim() : last;
   const albumSplit = /^(.+?)\s+[-–—]\s+(.+)$/.exec(albumPart);
-  const artist = (discFolder ? albumSplit?.[1] : split?.[1]) ?? (discFolder ? parts.at(-3) : parts.at(-2)) ?? "";
-  const album = (discFolder ? albumSplit?.[2] : split?.[2]) ?? albumPart;
+  const parent = String((discFolder ? parts.at(-3) : parts.at(-2)) ?? "").replace(folderNote, "").trim();
+  const named = discFolder ? albumSplit : split;
+  const useParent = parent && !isContainer(parent);
+  const artist = useParent ? parent : named?.[1] ?? parent;
+  const album = useParent ? albumPart : named?.[2] ?? albumPart;
   const audio = listing.files.filter(({ file, locked }) => !locked && isAudio(fileName(file)))
     .sort((left, right) => fileName(left.file).localeCompare(fileName(right.file), undefined, { numeric: true }));
   return {
@@ -149,7 +198,8 @@ export function describeFolder(folder, listing) {
         disc: numbered?.[1] ? Number(numbered[1]) : folderDisc,
         title, artist: trackArtist || String(artist).trim() || folder.user,
         durationMs: entry.length ? Math.round(entry.length * 1000) : null,
-        id: entry.file, file: entry.file, size: entry.size, format: extensionOf(entry.file), bitrate: entry.bitRate,
+        id: entry.file, file: entry.file, size: entry.size,
+        format: extensionOf(entry.file) === "mp4" ? "m4a" : extensionOf(entry.file), bitrate: entry.bitRate,
       };
     }),
   };
@@ -192,7 +242,8 @@ export async function lookupFolders(dataFolder, folders, connection, { refresh =
   const entries = await Promise.all(folders.map(async (folder) => {
     const cached = cache[folder.id];
     const age = now - Number(cached?.checkedAt || 0);
-    if (!refresh && (cached?.listing || cached?.error) && age < (cached.error ? failureAge : listingAge)) {
+    const forced = typeof refresh === "function" ? refresh(cached, age) : refresh;
+    if (!forced && (cached?.listing || cached?.error) && age < (cached.error ? failureAge : listingAge)) {
       return [folder.id, cached];
     }
     if (!inflight.has(folder.id)) {
@@ -444,7 +495,7 @@ function positionMatch(folder, track) {
 
 const resultId = (user, file) => `${user}\n${file}`;
 
-const lossless = new Set(["flac", "alac", "wav", "aif", "aiff", "ape", "wv", "dsf", "dff"]);
+const lossless = new Set(["flac", "alac", "wav", "ape"]);
 
 // Ranks a file the way Aurral's quality tiers do: lossless above 320 kbps,
 // then 256, 192 and 128. A lossy file without a reported bitrate ranks lowest.
@@ -469,9 +520,19 @@ async function search({ settings, dataFolder, api, track, upgrade }) {
   for (const { folder } of found) {
     if (!folder) continue;
     const position = positionMatch(folder, track);
-    for (const entry of folder.tracks) {
-      const score = trackRelevance(entry, track) + (entry === position ? 6 : 0);
-      if (score > 0) results.push({ entry, folder, score });
+    const scored = folder.tracks.map((entry) => ({
+      entry, folder, score: trackRelevance(entry, track) + (entry === position ? 6 : 0),
+    }));
+    const matches = scored.filter(({ score }) => score > 0);
+    if (matches.length) {
+      results.push(...matches);
+    } else if (track?.artist && (credits(folder.text, track.artist) ||
+        folder.tracks.some(({ artist }) => credits(artist, track.artist)))) {
+      // A folder you saved for this artist, with no title that matches: list
+      // all of it, in order, so Manual Search can pick from sparse names like
+      // "01. Agitato". Aurral's matcher still judges automatic searches.
+      results.push(...scored.map(({ entry }) => ({ entry, folder,
+        score: entry.number && entry.number === track.trackNumber ? 0.2 : 0.1 - entry.position / 100_000 })));
     }
   }
   results.sort((left, right) => right.score - left.score);
@@ -599,7 +660,7 @@ async function download({ dataFolder, result }) {
   const { user, file, size } = result?.data ?? {};
   if (!user || !file) throw new Error("This result has no Soulseek file.");
   const id = await startDownload(dataFolder, {
-    kind: "track", user, files: [{ file, size: Number(size) || 0, path: fileName(file), state: "planned" }], kept: [file],
+    kind: "track", user, files: [{ file, size: Number(size) || 0, path: handoverName(fileName(file)), state: "planned" }], kept: [file],
   });
   console.info(`Downloading ${user}: ${file}.`);
   return { pending: id };
@@ -618,7 +679,7 @@ async function downloadAlbum({ settings, dataFolder, api, result, album }) {
   // what a Soulseek search would show.
   const files = found.folder.tracks.map((entry) => ({
     file: entry.file, size: entry.size,
-    path: [parentName(entry.file), fileName(entry.file)].filter(Boolean).join("/"), state: "planned",
+    path: [parentName(entry.file), handoverName(fileName(entry.file))].filter(Boolean).join("/"), state: "planned",
   }));
   const id = await startDownload(dataFolder, { kind: "album", user, folder: path, files, kept: null });
   console.info(`Album download ${id}: ${files.length} files of ${user}: ${path} listed.`);
@@ -795,7 +856,11 @@ async function test({ settings, dataFolder, api }) {
   if (!folders.length) {
     return { message: "Connected to slskd. Save a Soulseek folder, then open Manual Search on a missing track and choose slskd Manual Import." };
   }
-  const found = await lookupFolders(dataFolder, folders, async () => ({ slskd }), { refresh: true, saved: savedIds(settings) });
+  // Test has 30 seconds and browsing a share can take 20, so it re-reads only
+  // folders that failed or were read more than an hour ago.
+  const found = await lookupFolders(dataFolder, folders, async () => ({ slskd }), {
+    refresh: (cached, age) => !cached?.listing || age > hour, saved: savedIds(settings),
+  });
   const failed = found.filter(({ error }) => error);
   if (failed.length) {
     throw new Error(`${failed.length} of ${found.length} folders can't be read. ${failed[0].user}: ${failed[0].error}`.slice(0, 450));
