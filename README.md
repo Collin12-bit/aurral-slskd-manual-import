@@ -52,4 +52,4 @@ The plugin queues the files in your slskd, follows them until they finish, and m
 
 ## AI disclosure
 
-AI tools helped write, review and document this plugin. Automated tests cover the main workflows with fixtures. On a live Aurral and slskd with real Soulseek peers, Manual Search imports, album listings, partial album downloads and quality upgrades (YouTube AAC to FLAC) were tested end to end. Behavior can vary with your versions of Aurral, slskd and the peers' Soulseek clients.
+Built with Claude Code (Claude Opus 5.5). Automated tests cover the main workflows with fixtures. On a live Aurral and slskd with real Soulseek peers, Manual Search imports, album listings, partial album downloads and quality upgrades (YouTube AAC to FLAC) were tested end to end. Behavior can vary with your versions of Aurral, slskd and the peers' Soulseek clients.
