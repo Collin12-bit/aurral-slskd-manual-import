@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.0
+
+First release. Save Soulseek folders, copied from slskd, and Aurral can fill missing tracks, whole albums and quality upgrades from them through your slskd.
+
+- Uses Aurral's own slskd connection and path mappings, so there's nothing else to set up.
+- Manual Search lists the matching files from your saved folders, best match first. Folders with sparse names are listed in full, with the track's own number first and look-alike files numbered.
+- Albums are offered only when every track matches by title, the folder names the same artist, it isn't a tribute or cover, and the lengths fit. Aurral then downloads only the tracks it needs.
+- Quality upgrades are offered only when a file is better than your copy.
+- Handles copied paths that lost repeated spaces, MP4 audio, and file names with the track number in the middle.
+
 ## 0.1.0-beta.6
 
 - Reads file names that put the track number in the middle, like "Norah Jones - Come Away With Me - 01 - Don't Know Why.flac", a common Soulseek layout. Before, only names starting with the number were understood, so such folders matched only a few tracks.

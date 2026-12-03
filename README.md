@@ -4,8 +4,6 @@ Fill missing tracks, whole albums or quality upgrades from Soulseek folders you 
 
 In Manual Search, Aurral builds the Soulseek search itself, so a folder you found by hand in slskd (spelled differently, in another script, or inside a compilation) can't be picked there. This plugin lets you hand Aurral that folder.
 
-> **Beta.** Tested against a live Aurral and slskd with real Soulseek peers. Aurral's own handling of the results (Manual Search, album grabs) hasn't been tried with this plugin yet.
-
 ## Install
 
 You need Aurral 3.2.0 or later with slskd connected in Aurral's download settings. The plugin uses that connection, so there's nothing else to set up.
@@ -36,11 +34,13 @@ The plugin lists the folder's real files, so Aurral judges it as it would a Soul
 
 ## Upgrades
 
-Aurral also asks the plugin for better copies of tracks you already have. It offers only files of a higher quality tier than yours, such as FLAC for a 320 kbps MP3, and Aurral checks every file before it replaces anything.
+Aurral also asks the plugin for better copies of tracks you already have. It offers only files of a higher quality tier than yours, such as FLAC for a 320 kbps MP3, and Aurral checks every file before it replaces anything. When several tracks of one album are upgraded together, Aurral asks for them as an album, and the plugin downloads only the files it picks.
 
 ## Automatic searches
 
 Aurral also searches this plugin automatically, and its matcher decides whether a file fits. Sources with a lower **Priority** number, under **Advanced** on the plugin's page, are asked first.
+
+Aurral can also fetch the same track through its own slskd source while the plugin's download is still running, and it keeps whichever copy arrives first. The plugin's copy is then left unused. That's Aurral's choice, not an error; give the plugin a lower Priority number than slskd if you'd rather it go first.
 
 ## How downloads work
 
@@ -52,4 +52,4 @@ The plugin queues the files in your slskd, follows them until they finish, and m
 
 ## AI disclosure
 
-AI tools helped write, review and document this plugin. Automated tests cover the main workflows with fixtures, and folder listings, searches, album matching and single-file and album downloads were tested on a live Aurral and slskd. Behavior can vary with your versions of Aurral, slskd and the peers' Soulseek clients.
+AI tools helped write, review and document this plugin. Automated tests cover the main workflows with fixtures. On a live Aurral and slskd with real Soulseek peers, Manual Search imports, album listings, partial album downloads and quality upgrades (YouTube AAC to FLAC) were tested end to end. Behavior can vary with your versions of Aurral, slskd and the peers' Soulseek clients.
