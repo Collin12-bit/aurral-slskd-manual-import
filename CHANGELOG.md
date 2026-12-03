@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.0-beta.3
+
+- A folder now credits each person named on a track separately, by full name or surname and ignoring accents. A track credited to "Frédéric Chopin", or to "Martha Argerich; Frédéric Chopin", now finds a saved folder whose path says "Chopin" or "Argerich". Before, Manual Search found nothing for tracks credited to a composer.
+- Fixed a folder named "Queensryche" counting as crediting "Queen".
+
 ## 0.1.0-beta.2
 
 - Finds a saved folder even when the copied path differs from the real name in repeated spaces, slash direction or capitals. Web pages show a run of spaces as one, so copied paths often lose them, and the peer then never answers. The plugin browses the user's share and uses the folder's exact name.

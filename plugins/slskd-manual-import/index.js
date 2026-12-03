@@ -563,14 +563,31 @@ async function search({ settings, dataFolder, api, track, upgrade }) {
 const albumDurationGap = 1_500;
 const otherPerformance = /\b(?:tribute|cover(?:s|ed)?|karaoke|made famous|in the style of|originally performed|sing ?along|backing tracks?|lullaby|8[ -]?bit|reimagined)\b/i;
 
-// The share credits the requested artist when the folder path or most of the
-// files name it as whole words ("Queen" in "Music\Queen\A Night at the
-// Opera", but not in "Queensryche").
-function credits(text, requested) {
-  const credit = comparable(text);
-  const artist = comparable(requested);
-  return Boolean(credit && artist && (` ${credit} `.includes(` ${artist} `) ||
-    credit.replaceAll(" ", "").includes(artist.replaceAll(" ", ""))));
+// Each person credited on a track or album, as Aurral writes them:
+// "Martha Argerich; Frédéric Chopin", "Simon & Garfunkel", "A feat. B".
+function creditedNames(requested) {
+  return String(requested ?? "")
+    .split(/\s*(?:[;,&/+]|\bfeat\.?|\bft\.?|\bfeaturing\b|\bwith\b|\band\b)\s*/iu)
+    .map((name) => name.trim()).filter(Boolean);
+}
+
+const fold = (value) => comparable(value).normalize("NFD").replace(/\p{M}/gu, "");
+
+// A share credits someone when the folder path or file names say their full
+// name or surname as whole words, ignoring accents: "Chopin" credits
+// "Frédéric Chopin", and "Queen" credits Queen but not "Queensryche". A
+// folder named without spaces, like "PinkFloyd", has to match the whole name.
+export function credits(text, requested) {
+  const credit = fold(text);
+  if (!credit) return false;
+  const segments = String(text).split(/[\\/]/).map((segment) => fold(segment).replaceAll(" ", ""));
+  return creditedNames(requested).some((name) => {
+    const full = fold(name);
+    if (!full) return false;
+    if (` ${credit} `.includes(` ${full} `) || segments.includes(full.replaceAll(" ", ""))) return true;
+    const surname = full.split(" ").at(-1);
+    return full.includes(" ") && surname.length >= 4 && ` ${credit} `.includes(` ${surname} `);
+  });
 }
 
 function releaseReference(album) {

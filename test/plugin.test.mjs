@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import plugin, {
-  describeFolder, matchAlbumPlaylist, planAlbum, qualityRank, savedFolders,
+  credits, describeFolder, matchAlbumPlaylist, planAlbum, qualityRank, savedFolders,
 } from "../plugins/slskd-manual-import/index.js";
 
 const user = "peer";
@@ -269,6 +269,18 @@ test("a saved folder for the track's artist lists all its files when no title ma
   assert.deepEqual(await find({ title: "Etude in E", artist: "Band", trackNumber: 2 }), ["Other Song", "Song", "Closing Theme"]);
   assert.deepEqual(await find({ title: "Etude in E", artist: "Somebody Else" }), []);
   assert.deepEqual(await find({ title: "Other Song", artist: "Band" }), ["Other Song"]);
+});
+
+test("a share credits each named person by full name or surname, ignoring accents", () => {
+  const argerich = "@@lqegl\\Klassik\\Martha Argerich [lossy AAC]\\Chopin 24 Prelude Op. 28 - Argerich";
+  assert.ok(credits(argerich, "Frédéric Chopin"));
+  assert.ok(credits(argerich, "Martha Argerich; Frédéric Chopin"));
+  assert.ok(credits("Music\\Frederic Chopin\\Nocturnes", "Frédéric Chopin"));
+  assert.ok(credits("Music\\Queen\\A Night at the Opera", "Queen"));
+  assert.ok(credits("Music\\PinkFloyd\\Animals", "Pink Floyd"));
+  assert.ok(!credits("Music\\Queensryche\\Empire", "Queen"));
+  assert.ok(!credits("Music\\PinkFloydTribute\\Animals", "Pink Floyd"));
+  assert.ok(!credits("Music\\Lang Lang\\Chopin", "Martha Argerich"));
 });
 
 test("a folder that isn't in the share says so", async (t) => {
