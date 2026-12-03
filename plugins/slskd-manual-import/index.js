@@ -495,6 +495,23 @@ function positionMatch(folder, track) {
 
 const resultId = (user, file) => `${user}\n${file}`;
 
+const minorWords = new Set(["no", "nr", "op", "in", "major", "minor", "dur", "moll", "the", "a", "of", "and", "for", "bwv", "k", "kv", "d", "s"]);
+
+// Orders a folder's files when no title matches, all below any title match:
+// the file at the track's own number first, then files sharing the title's
+// words (the movement's "Largo" for "Prélude no. 9 in E major, op. 28:
+// Largo"), then the closest length when the peer reports it, then folder
+// order.
+function fallbackScore(entry, track) {
+  const words = (title) => new Set(fold(title).split(" ").filter((word) => word && !minorWords.has(word) && !/^\d+$/.test(word)));
+  const wanted = words(track?.title);
+  const shared = [...words(entry.title)].filter((word) => wanted.has(word)).length;
+  const number = entry.number && entry.number === track?.trackNumber ? 1 : 0;
+  const gap = entry.durationMs > 0 && track?.durationMs > 0 ? Math.abs(entry.durationMs - track.durationMs) : null;
+  const length = gap === null ? 0 : Math.max(0, 1 - gap / 60_000);
+  return 0.5 + number * 0.4 + Math.min(shared, 5) * 0.015 + length * 0.01 - entry.position / 1_000_000;
+}
+
 const lossless = new Set(["flac", "alac", "wav", "ape"]);
 
 // Ranks a file the way Aurral's quality tiers do: lossless above 320 kbps,
@@ -529,10 +546,9 @@ async function search({ settings, dataFolder, api, track, upgrade }) {
     } else if (track?.artist && (credits(folder.text, track.artist) ||
         folder.tracks.some(({ artist }) => credits(artist, track.artist)))) {
       // A folder you saved for this artist, with no title that matches: list
-      // all of it, in order, so Manual Search can pick from sparse names like
-      // "01. Agitato". Aurral's matcher still judges automatic searches.
-      results.push(...scored.map(({ entry }) => ({ entry, folder,
-        score: entry.number && entry.number === track.trackNumber ? 0.2 : 0.1 - entry.position / 100_000 })));
+      // all of it, so Manual Search can pick from sparse names like "01.
+      // Agitato". Aurral's matcher still judges automatic searches.
+      results.push(...scored.map(({ entry }) => ({ entry, folder, score: fallbackScore(entry, track) })));
     }
   }
   results.sort((left, right) => right.score - left.score);

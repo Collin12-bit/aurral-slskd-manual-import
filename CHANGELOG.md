@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.0-beta.4
+
+- When no title matches and a folder's files are all listed, the file at the track's own number comes first, then files that share the title's words (all the "Largo" movements for a Largo), then the closest length when the peer reports it, then folder order.
+
 ## 0.1.0-beta.3
 
 - A folder now credits each person named on a track separately, by full name or surname and ignoring accents. A track credited to "Frédéric Chopin", or to "Martha Argerich; Frédéric Chopin", now finds a saved folder whose path says "Chopin" or "Argerich". Before, Manual Search found nothing for tracks credited to a composer.

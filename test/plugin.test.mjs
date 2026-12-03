@@ -271,6 +271,16 @@ test("a saved folder for the track's artist lists all its files when no title ma
   assert.deepEqual(await find({ title: "Other Song", artist: "Band" }), ["Other Song"]);
 });
 
+test("without a title match, the track's number comes first, then shared words, then the closest length", async (t) => {
+  const files = [["01 - Agitato.mp4", null], ["04 - Largo.mp4", 120], ["09 - Largo.mp4", null], ["12 - Presto.mp4", null],
+    ["20 - Largo.mp4", 95]];
+  const { dataFolder } = await fixture(t, { files });
+  const order = (track) => source.search({ settings, dataFolder, api, track, upgrade: null })
+    .then((results) => results.map(({ data }) => data.file.split("\\").at(-1)));
+  assert.deepEqual((await order({ title: "Prélude no. 9 in E major, op. 28: Largo", artist: "Band", trackNumber: 9, durationMs: 94_000 })).slice(0, 4),
+    ["09 - Largo.mp4", "20 - Largo.mp4", "04 - Largo.mp4", "01 - Agitato.mp4"]);
+});
+
 test("a share credits each named person by full name or surname, ignoring accents", () => {
   const argerich = "@@lqegl\\Klassik\\Martha Argerich [lossy AAC]\\Chopin 24 Prelude Op. 28 - Argerich";
   assert.ok(credits(argerich, "Frédéric Chopin"));
