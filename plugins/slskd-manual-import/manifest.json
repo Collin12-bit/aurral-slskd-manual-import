@@ -1,7 +1,7 @@
 {
   "id": "slskd-manual-import",
   "name": "slskd Manual Import",
-  "version": "0.1.0-beta.5",
+  "version": "0.1.0-beta.6",
   "api": 1,
   "description": "Fill missing tracks, whole albums or upgrades from Soulseek folders you choose, through your slskd.",
   "repository": "https://github.com/Collin12-bit/aurral-slskd-manual-import",

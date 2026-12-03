@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.0-beta.6
+
+- Reads file names that put the track number in the middle, like "Norah Jones - Come Away With Me - 01 - Don't Know Why.flac", a common Soulseek layout. Before, only names starting with the number were understood, so such folders matched only a few tracks.
+
 ## 0.1.0-beta.5
 
 - Manual Search shows a file's track number ("20. Chopin 24 Preludes - Largo") when its folder's files are listed because no title matched, or when several files share a title, so they can be told apart. Aurral still matches the title without the number.

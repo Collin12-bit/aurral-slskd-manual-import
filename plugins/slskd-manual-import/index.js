@@ -161,6 +161,50 @@ const isContainer = (name) => {
   return !words.length || words.every((word) => containerWords.has(word) || /^\d+$/.test(word) || /^@@/.test(word));
 };
 
+// Reads a file name the common ways shares write them: "01 - Title",
+// "1-03 Title", "01. Artist - Title", "Artist - Album - 01 - Title" and
+// "Artist - 01 - Title". A track number starts the name or stands alone
+// between " - " separators; parts before it, and leading parts that repeat
+// the folder's artist or album, are dropped. The rest is the title, so
+// "Chopin 24 Preludes - Largo" keeps its dash.
+export function parseFileName(name, folderArtist = "", folderAlbum = "") {
+  const base = String(name ?? "").replace(/\.[A-Za-z0-9]{1,5}$/, "").trim();
+  const leading = /^(?:(\d{1,2})[-.](?=\d))?(\d{1,3})(?:\s*[-.)_]\s*|\s+)(.+)$/.exec(base);
+  let disc = null;
+  let number = null;
+  let artist = null;
+  let segments;
+  if (leading) {
+    disc = leading[1] ? Number(leading[1]) : null;
+    number = Number(leading[2]);
+    segments = leading[3].split(/\s+[-–—]\s+/);
+  } else {
+    segments = base.split(/\s+[-–—]\s+/);
+    const numberPart = /^(?:(\d{1,2})[-.])?(\d{1,3})$/;
+    const at = segments.findIndex((segment, index) => index > 0 && index < segments.length - 1 && numberPart.test(segment.trim()));
+    if (at > 0) {
+      const found = numberPart.exec(segments[at].trim());
+      disc = found[1] ? Number(found[1]) : null;
+      number = Number(found[2]);
+      if (sameish(segments[0], folderArtist) || at > 1) artist = segments[0].trim();
+      segments = segments.slice(at + 1);
+    }
+  }
+  while (segments.length > 1) {
+    const first = segments[0];
+    if (!artist && sameish(first, folderArtist)) artist = first.trim();
+    else if (!sameish(first, folderAlbum)) break;
+    segments = segments.slice(1);
+  }
+  return { number, disc, title: segments.join(" - ").trim(), artist };
+}
+
+const sameish = (left, right) => {
+  const a = comparable(left);
+  const b = comparable(right);
+  return Boolean(a && b && (a === b || a.includes(b) || b.includes(a)));
+};
+
 // Most shares are laid out Artist\Album, so the parent folder is the artist,
 // unless it's a container like "Music" or "FLAC"; then "Artist - Album
 // (2001) [FLAC]" names both. A disc folder ("CD2") sits inside the album.
@@ -183,20 +227,10 @@ export function describeFolder(folder, listing) {
     id: folder.id, user: folder.user, path: folder.path,
     artist: String(artist).trim(), album: String(album).trim(), text: folder.path,
     tracks: audio.map((entry, index) => {
-      const name = fileName(entry.file).replace(/\.[A-Za-z0-9]{1,5}$/, "");
-      const numbered = /^(?:(\d{1,2})[-.](?=\d))?(\d{1,3})(?:\s*[-.)_]\s*|\s+)(.+)$/.exec(name);
-      let title = (numbered?.[3] ?? name).trim();
-      const credited = /^(.+?)\s+[-–—]\s+(.+)$/.exec(title);
-      let trackArtist = null;
-      if (credited && (!artist || comparable(credited[1]).includes(comparable(artist)) ||
-          comparable(artist).includes(comparable(credited[1])))) {
-        trackArtist = credited[1].trim();
-        title = credited[2].trim();
-      }
+      const parsed = parseFileName(fileName(entry.file), String(artist), String(album));
       return {
-        position: index + 1, number: numbered ? Number(numbered[2]) : null,
-        disc: numbered?.[1] ? Number(numbered[1]) : folderDisc,
-        title, artist: trackArtist || String(artist).trim() || folder.user,
+        position: index + 1, number: parsed.number, disc: parsed.disc ?? folderDisc,
+        title: parsed.title, artist: parsed.artist || String(artist).trim() || folder.user,
         durationMs: entry.length ? Math.round(entry.length * 1000) : null,
         id: entry.file, file: entry.file, size: entry.size,
         format: extensionOf(entry.file) === "mp4" ? "m4a" : extensionOf(entry.file), bitrate: entry.bitRate,

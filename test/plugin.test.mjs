@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import plugin, {
-  credits, describeFolder, matchAlbumPlaylist, planAlbum, qualityRank, savedFolders,
+  credits, describeFolder, matchAlbumPlaylist, parseFileName, planAlbum, qualityRank, savedFolders,
 } from "../plugins/slskd-manual-import/index.js";
 
 const user = "peer";
@@ -117,6 +117,25 @@ test("folders name their artist and album, and files their number and title", ()
     ["Band", "Record", 1, 3, "Song"]);
   const disc = read("Music\\Band\\Record (2001) 3CD\\CD3", ["14. Song.flac"]);
   assert.deepEqual([disc.artist, disc.tracks[0].disc, disc.tracks[0].number], ["Band", 3, 14]);
+});
+
+test("file names are read in the common share layouts", () => {
+  const read = (name) => parseFileName(name, "Norah Jones", "Come Away With Me");
+  for (const [name, number, title] of [
+    ["Norah Jones - Come Away With Me - 01 - Don't Know Why.flac", 1, "Don't Know Why"],
+    ["Norah Jones - 02 - Seven Years.flac", 2, "Seven Years"],
+    ["03 - Norah Jones - Cold Cold Heart.flac", 3, "Cold Cold Heart"],
+    ["04. Feelin' the Same Way.flac", 4, "Feelin' the Same Way"],
+    ["1-05 Come Away With Me.flac", 5, "Come Away With Me"],
+    ["Shoot the Moon.flac", null, "Shoot the Moon"],
+  ]) {
+    assert.deepEqual([read(name).number, read(name).title], [number, title], name);
+  }
+  assert.equal(read("1-05 Come Away With Me.flac").disc, 1);
+  // A dash inside the title stays when the part before it isn't the artist or album.
+  assert.equal(parseFileName("09. Chopin 24 Preludes - Largo.mp4", "Martha Argerich", "Chopin 24 Prelude Op. 28").title,
+    "Chopin 24 Preludes - Largo");
+  assert.equal(parseFileName("07 - Song - Live.flac", "Band", "Record").title, "Song - Live");
 });
 
 test("track search offers matching files, caches listings and offers only better files for upgrades", async (t) => {
