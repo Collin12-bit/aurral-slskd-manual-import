@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.0-beta.5
+
+- Manual Search shows a file's track number ("20. Chopin 24 Preludes - Largo") when its folder's files are listed because no title matched, or when several files share a title, so they can be told apart. Aurral still matches the title without the number.
+
 ## 0.1.0-beta.4
 
 - When no title matches and a folder's files are all listed, the file at the track's own number comes first, then files that share the title's words (all the "Largo" movements for a Largo), then the closest length when the peer reports it, then folder order.

@@ -20,7 +20,7 @@ The peer has to be online and sharing the folder. If the path you copied doesn't
 
 ## Fill a missing track
 
-In **Wanted → Missing**, open **Manual Search** on the track, choose **slskd Manual Import**, and pick a file. The list shows the files from your saved folders that could be the track, best match first: a matching title (and length, when the peer reports it), or the file at the track's own number in a folder for the same album. When no title matches but the folder names the track's artist, all its files are listed, so you can still pick from folders with sparse names: the file at the track's own number first, then files that share words with the title (such as the other "Largo" movements), then the closest length when the peer reports it.
+In **Wanted → Missing**, open **Manual Search** on the track, choose **slskd Manual Import**, and pick a file. The list shows the files from your saved folders that could be the track, best match first: a matching title (and length, when the peer reports it), or the file at the track's own number in a folder for the same album. When no title matches but the folder names the track's artist, all its files are listed, so you can still pick from folders with sparse names: the file at the track's own number first, then files that share words with the title (such as the other "Largo" movements), then the closest length when the peer reports it. Those files, and files that share a title, show their track number, like "20. Largo".
 
 The plugin offers the formats Aurral imports: FLAC, MP3, M4A, AAC, OGG, Opus, WAV, ALAC, APE and WMA. MP4 audio is offered as M4A.
 

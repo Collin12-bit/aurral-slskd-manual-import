@@ -560,8 +560,23 @@ async function search({ settings, dataFolder, api, track, upgrade }) {
   // An upgrade search names the quality the track already has, and only
   // better files are offered.
   const better = upgrade ? results.filter(({ entry }) => qualityRank(entry.format, entry.bitrate) > tierRank(upgrade.currentTier)) : results;
-  return better.slice(0, maxResults).map(({ entry, folder }) => ({
-    id: resultId(folder.user, entry.file).slice(0, 500), title: entry.title, artist: entry.artist,
+  const offered = better.slice(0, maxResults);
+  // Manual Search shows a result's title, artist and album. Files listed
+  // because no title matched, or offered under the same title as another
+  // file in their folder (three "Largo" movements), show their track number
+  // so they can be told apart. "04. Chopin 24 Preludes - Largo" is still
+  // matched by Aurral as "Largo".
+  const sameTitle = new Map();
+  for (const { entry, folder } of offered) {
+    const key = `${folder.id}\n${fold(entry.title)}`;
+    sameTitle.set(key, (sameTitle.get(key) ?? 0) + 1);
+  }
+  const shown = ({ entry, folder, score }) =>
+    score < 1 || sameTitle.get(`${folder.id}\n${fold(entry.title)}`) > 1
+      ? `${String(entry.number ?? entry.position).padStart(2, "0")}. ${entry.title}`
+      : entry.title;
+  return offered.map(({ entry, folder, score }) => ({
+    id: resultId(folder.user, entry.file).slice(0, 500), title: shown({ entry, folder, score }), artist: entry.artist,
     album: folder.album || null, durationMs: entry.durationMs, format: entry.format || null,
     bitrate: entry.bitrate, data: { user: folder.user, file: entry.file, size: entry.size },
   }));

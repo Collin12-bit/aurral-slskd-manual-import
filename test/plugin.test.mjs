@@ -266,7 +266,7 @@ test("a saved folder for the track's artist lists all its files when no title ma
   const { dataFolder } = await fixture(t);
   const find = (track) => source.search({ settings, dataFolder, api, track, upgrade: null })
     .then((results) => results.map(({ title }) => title));
-  assert.deepEqual(await find({ title: "Etude in E", artist: "Band", trackNumber: 2 }), ["Other Song", "Song", "Closing Theme"]);
+  assert.deepEqual(await find({ title: "Etude in E", artist: "Band", trackNumber: 2 }), ["02. Other Song", "01. Song", "03. Closing Theme"]);
   assert.deepEqual(await find({ title: "Etude in E", artist: "Somebody Else" }), []);
   assert.deepEqual(await find({ title: "Other Song", artist: "Band" }), ["Other Song"]);
 });
@@ -279,6 +279,13 @@ test("without a title match, the track's number comes first, then shared words, 
     .then((results) => results.map(({ data }) => data.file.split("\\").at(-1)));
   assert.deepEqual((await order({ title: "Prélude no. 9 in E major, op. 28: Largo", artist: "Band", trackNumber: 9, durationMs: 94_000 })).slice(0, 4),
     ["09 - Largo.mp4", "20 - Largo.mp4", "04 - Largo.mp4", "01 - Agitato.mp4"]);
+  // Listed without a title match, or under a shared title, they show their number.
+  const titles = (track) => source.search({ settings, dataFolder, api, track, upgrade: null })
+    .then((results) => results.map(({ title }) => title));
+  assert.deepEqual((await titles({ title: "Prélude no. 9: Largo", artist: "Band", trackNumber: 9 })).slice(0, 2),
+    ["09. Largo", "04. Largo"]);
+  assert.deepEqual(await titles({ title: "Largo", artist: "Band" }), ["04. Largo", "09. Largo", "20. Largo"]);
+  assert.deepEqual(await titles({ title: "Presto", artist: "Band" }), ["Presto"]);
 });
 
 test("a share credits each named person by full name or surname, ignoring accents", () => {
