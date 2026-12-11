@@ -1,7 +1,7 @@
 {
   "id": "slskd-manual-import",
   "name": "slskd Manual Import",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "api": 1,
   "description": "Fill missing tracks, whole albums or upgrades from Soulseek folders you choose, through your slskd.",
   "repository": "https://github.com/Collin12-bit/aurral-slskd-manual-import",
@@ -14,13 +14,18 @@
       "key": "folders",
       "label": "Soulseek folders",
       "type": "text",
-      "help": "Each as username: folder path, separated by semicolons. Copy them from slskd's search results. Then use Manual Search on a missing track, or let Aurral fill whole albums."
+      "help": "Optional. Each as username: folder path, separated by semicolons, copied from slskd's search results. Saved folders feed automatic searches, whole albums and upgrades. For one track, paste its folder in Manual Search instead."
     }
   ],
   "test": true,
   "actions": [],
   "events": [],
-  "downloadSource": { "albums": true, "files": true, "upgrades": true },
+  "downloadSource": {
+    "albums": true,
+    "files": true,
+    "upgrades": true,
+    "input": { "label": "Soulseek folder", "placeholder": "username: folder path" }
+  },
   "importList": null,
   "schedule": null,
   "apiAccess": true

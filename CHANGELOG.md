@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.0
+
+Paste a folder straight into Manual Search.
+
+- Manual Search shows a **Soulseek folder** field for slskd Manual Import. Paste `username: folder path` and the folder's files are listed, matching ones first, without saving it.
+- **Soulseek folders** is now optional. Saved folders still feed automatic searches, whole albums and upgrades.
+- The field needs an Aurral version that includes lklynet/aurral#2757 (after 3.3.1). Older versions ignore it, and saved folders work as before.
+
 ## 0.1.0
 
 First release. Save Soulseek folders, copied from slskd, and Aurral can fill missing tracks, whole albums and quality upgrades from them through your slskd.

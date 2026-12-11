@@ -248,7 +248,7 @@ test("finished files are found through Aurral's path mappings for slskd", async 
 
 test("Test reports the connection, bad entries, offline peers and ready folders", async (t) => {
   const { dataFolder } = await fixture(t);
-  assert.match((await plugin.test({ settings: {}, dataFolder, api })).message, /^Connected to slskd\. Save a Soulseek folder/);
+  assert.match((await plugin.test({ settings: {}, dataFolder, api })).message, /^Connected to slskd\. Open Manual Search/);
   await assert.rejects(plugin.test({ settings: { folders: "no colon here" }, dataFolder, api }), /username: folder path/);
   assert.equal((await plugin.test({ settings, dataFolder, api })).message, "1 ready: Band – Record (3 audio files)");
   await assert.rejects(plugin.test({ settings, dataFolder, api: null }), /Turn on Aurral API access/);
@@ -288,6 +288,28 @@ test("a saved folder for the track's artist lists all its files when no title ma
   assert.deepEqual(await find({ title: "Etude in E", artist: "Band", trackNumber: 2 }), ["02. Other Song", "01. Song", "03. Closing Theme"]);
   assert.deepEqual(await find({ title: "Etude in E", artist: "Somebody Else" }), []);
   assert.deepEqual(await find({ title: "Other Song", artist: "Band" }), ["Other Song"]);
+});
+
+test("a folder pasted into Manual Search is listed in full instead of the saved folders", async (t) => {
+  const { dataFolder, browses } = await fixture(t);
+  const find = (track, input) => source.search({ settings: {}, dataFolder, api, track, upgrade: null, input })
+    .then((results) => results.map(({ title }) => title));
+  // Matching files first, then the rest, whoever the folder credits.
+  assert.deepEqual(await find({ title: "Other Song", artist: "Somebody Else" }, `  ${saved}  `),
+    ["Other Song", "01. Song", "03. Closing Theme"]);
+  assert.deepEqual(await find({ title: "Etude", artist: "Somebody Else", trackNumber: 3 }, saved),
+    ["03. Closing Theme", "01. Song", "02. Other Song"]);
+  assert.equal(browses(), 1);
+  // Without the field, nothing is saved, so nothing is offered.
+  assert.deepEqual(await find({ title: "Other Song", artist: "Band" }, undefined), []);
+  await assert.rejects(find({ title: "Song" }, "just a path"), /Paste one Soulseek folder/);
+  await assert.rejects(find({ title: "Song" }, `${saved}; other: @@x\\Album`), /Paste one Soulseek folder/);
+});
+
+test("a pasted folder that can't be read says why", async (t) => {
+  const { dataFolder } = await fixture(t, { online: false });
+  await assert.rejects(source.search({ settings: {}, dataFolder, api, track: { title: "Song" }, upgrade: null, input: saved }),
+    /^Error: peer: /);
 });
 
 test("without a title match, the track's number comes first, then shared words, then the closest length", async (t) => {

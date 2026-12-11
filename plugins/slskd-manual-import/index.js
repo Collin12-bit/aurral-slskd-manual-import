@@ -563,10 +563,23 @@ function tierRank(tier) {
   return rate >= 320 ? 4 : rate >= 256 ? 3 : rate >= 192 ? 2 : rate >= 128 ? 1 : 0;
 }
 
-async function search({ settings, dataFolder, api, track, upgrade }) {
-  const { folders } = savedFolders(settings.folders);
+// One folder pasted into Manual Search, written like a saved one. It isn't
+// saved, and its listing is cached only until a search drops folders that
+// aren't saved.
+function pastedFolder(input) {
+  const { folders, invalid } = savedFolders(input);
+  if (folders.length !== 1 || invalid.length) {
+    throw new Error('Paste one Soulseek folder as "username: folder path", copied from slskd.');
+  }
+  return folders[0];
+}
+
+async function search({ settings, dataFolder, api, track, upgrade, input }) {
+  const pasted = typeof input === "string" && input.trim() ? pastedFolder(input) : null;
+  const folders = pasted ? [pasted] : savedFolders(settings.folders).folders;
   if (!folders.length) return [];
-  const found = await lookupFolders(dataFolder, folders, lazyConnection(api), { saved: savedIds(settings) });
+  const found = await lookupFolders(dataFolder, folders, lazyConnection(api), pasted ? {} : { saved: savedIds(settings) });
+  if (pasted && found[0].error) throw new Error(`${pasted.user}: ${found[0].error}`.slice(0, 450));
   const results = [];
   for (const { folder } of found) {
     if (!folder) continue;
@@ -575,7 +588,12 @@ async function search({ settings, dataFolder, api, track, upgrade }) {
       entry, folder, score: trackRelevance(entry, track) + (entry === position ? 6 : 0),
     }));
     const matches = scored.filter(({ score }) => score > 0);
-    if (matches.length) {
+    if (pasted) {
+      // The person chose this folder for the track: list all of it, matching
+      // files first.
+      results.push(...matches, ...scored.filter(({ score }) => score <= 0)
+        .map(({ entry }) => ({ entry, folder, score: fallbackScore(entry, track) })));
+    } else if (matches.length) {
       results.push(...matches);
     } else if (track?.artist && (credits(folder.text, track.artist) ||
         folder.tracks.some(({ artist }) => credits(artist, track.artist)))) {
@@ -936,7 +954,7 @@ async function test({ settings, dataFolder, api }) {
   }
   if (extra) throw new Error(`Save up to ${maxFolders} folders at a time. Remove ${extra}.`);
   if (!folders.length) {
-    return { message: "Connected to slskd. Save a Soulseek folder, then open Manual Search on a missing track and choose slskd Manual Import." };
+    return { message: "Connected to slskd. Open Manual Search on a missing track, choose slskd Manual Import and paste a folder, or save folders here for automatic searches." };
   }
   // Test has 30 seconds and browsing a share can take 20, so it re-reads only
   // folders that failed or were read more than an hour ago.
